@@ -1,0 +1,240 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Estado de Servidores</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="header">
+    <div>
+        <h1>Estado de Servidores</h1>
+        <p>Monitorización de infraestructura IT</p>
+    </div>
+    <div class="update">
+        <span class="pulse"></span>
+        Última actualización: <span id="lastUpdate">--:--:--</span>
+    </div>
+</header>
+
+<main class="container">
+
+    <!-- RESUMEN -->
+    <section class="summary">
+
+        <div class="card total">
+            <span class="card-icon">▤</span>
+            <div>
+                <h2 id="total">8</h2>
+                <p>Servidores Totales</p>
+            </div>
+        </div>
+
+        <div class="card online">
+            <span class="card-icon">✓</span>
+            <div>
+                <h2 id="online">6</h2>
+                <p>En Línea</p>
+            </div>
+        </div>
+
+        <div class="card warning">
+            <span class="card-icon">!</span>
+            <div>
+                <h2 id="warning">1</h2>
+                <p>Con Alertas</p>
+            </div>
+        </div>
+
+        <div class="card offline">
+            <span class="card-icon">Ⅱ</span>
+            <div>
+                <h2 id="offline">1</h2>
+                <p>Fuera de Servicio</p>
+            </div>
+        </div>
+
+    </section>
+
+    <!-- TABLA -->
+    <section class="panel">
+
+        <div class="panel-header">
+            <h2>Monitorización de máquinas</h2>
+
+            <div class="filters">
+                <input type="text" id="search"
+                       placeholder="Buscar servidor..."
+                       onkeyup="filterServers()">
+
+                <select id="statusFilter" onchange="filterServers()">
+                    <option value="">Todos los estados</option>
+                    <option value="online">En línea</option>
+                    <option value="warning">Con alertas</option>
+                    <option value="offline">Fuera de servicio</option>
+                </select>
+
+                <button class="refresh" onclick="loadServers()">
+                    ↻ Actualizar
+                </button>
+            </div>
+        </div>
+
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Servidor</th>
+                        <th>Estado</th>
+                        <th>CPU</th>
+                        <th>Memoria</th>
+                        <th>Disco</th>
+                        <th>Última respuesta</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+
+                <tbody id="serverTable">
+                </tbody>
+            </table>
+        </div>
+
+        <div class="table-footer">
+            <span id="resultCount">Mostrando servidores</span>
+        </div>
+
+    </section>
+
+</main>
+
+<script>
+
+// Datos de ejemplo. Posteriormente se sustituirán por la API REST.
+const servers = [
+    {name:"web01",ip:"192.168.1.10",status:"online",cpu:18,ram:42,disk:63,response:"14 seg"},
+    {name:"web02",ip:"192.168.1.11",status:"online",cpu:12,ram:37,disk:58,response:"16 seg"},
+    {name:"app01",ip:"192.168.1.20",status:"online",cpu:27,ram:61,disk:72,response:"12 seg"},
+    {name:"app02",ip:"192.168.1.21",status:"warning",cpu:92,ram:78,disk:85,response:"20 seg"},
+    {name:"db01",ip:"192.168.1.30",status:"online",cpu:14,ram:48,disk:67,response:"13 seg"},
+    {name:"db02",ip:"192.168.1.31",status:"offline",cpu:0,ram:0,disk:0,response:"-"},
+    {name:"backup01",ip:"192.168.1.40",status:"online",cpu:21,ram:33,disk:51,response:"15 seg"},
+    {name:"monitor01",ip:"192.168.1.50",status:"online",cpu:8,ram:29,disk:40,response:"17 seg"}
+];
+
+function getStatus(status) {
+    const labels = {
+        online: "En Línea",
+        warning: "Con Alertas",
+        offline: "Fuera de Servicio"
+    };
+
+    return `<span class="badge ${status}">
+                <span class="dot"></span>
+                ${labels[status]}
+            </span>`;
+}
+
+function getProgress(value, type) {
+    let color = type;
+
+    if (type === "cpu" && value >= 85) color = "danger";
+
+    return `
+        <div class="metric">
+            <span>${value}%</span>
+            <div class="progress">
+                <div class="bar ${color}" style="width:${value}%"></div>
+            </div>
+        </div>
+    `;
+}
+
+function renderServers(data) {
+
+    const table = document.getElementById("serverTable");
+
+    table.innerHTML = data.map(server => `
+        <tr>
+            <td>
+                <strong>${server.name}</strong>
+                <small>${server.ip}</small>
+            </td>
+
+            <td>${getStatus(server.status)}</td>
+
+            <td>${getProgress(server.cpu,"cpu")}</td>
+            <td>${getProgress(server.ram,"ram")}</td>
+            <td>${getProgress(server.disk,"disk")}</td>
+
+            <td>${server.response}</td>
+
+            <td>
+                <button class="action"
+                    onclick="showDetails('${server.name}')"
+                    title="Ver detalles">ℹ</button>
+            </td>
+        </tr>
+    `).join("");
+
+    document.getElementById("resultCount").innerText =
+        `Mostrando ${data.length} servidores`;
+}
+
+function updateSummary() {
+
+    document.getElementById("total").innerText = servers.length;
+
+    document.getElementById("online").innerText =
+        servers.filter(s => s.status === "online").length;
+
+    document.getElementById("warning").innerText =
+        servers.filter(s => s.status === "warning").length;
+
+    document.getElementById("offline").innerText =
+        servers.filter(s => s.status === "offline").length;
+}
+
+function filterServers() {
+
+    const search = document.getElementById("search")
+        .value.toLowerCase();
+
+    const status = document.getElementById("statusFilter").value;
+
+    const filtered = servers.filter(server =>
+        (server.name.toLowerCase().includes(search) ||
+         server.ip.includes(search)) &&
+        (!status || server.status === status)
+    );
+
+    renderServers(filtered);
+}
+
+function showDetails(name) {
+    const server = servers.find(s => s.name === name);
+
+    alert(
+        "Servidor: " + server.name +
+        "\nIP: " + server.ip +
+        "\nEstado: " + server.status +
+        "\nCPU: " + server.cpu + "%"
+    );
+}
+
+function loadServers() {
+    renderServers(servers);
+    updateSummary();
+
+    document.getElementById("lastUpdate").innerText =
+        new Date().toLocaleString("es-ES");
+}
+
+loadServers();
+
+</script>
+
+</body>
+</html>
